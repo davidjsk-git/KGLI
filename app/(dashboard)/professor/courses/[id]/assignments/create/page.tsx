@@ -13,6 +13,7 @@ export default function CreateAssignmentPage({ params }: { params: Promise<{ id:
     const [loading, setLoading] = useState(false)
     const [formData, setFormData] = useState({
         title: '',
+        type: 'homework', // 'pre-task', 'participation', 'homework'
         description: '',
         due_date: '',
     })
@@ -25,6 +26,7 @@ export default function CreateAssignmentPage({ params }: { params: Promise<{ id:
             const { error } = await supabase.from('assignments').insert({
                 course_id: courseId,
                 title: formData.title,
+                type: formData.type,
                 description: formData.description,
                 due_date: formData.due_date ? new Date(formData.due_date).toISOString() : null,
             })
@@ -46,6 +48,34 @@ export default function CreateAssignmentPage({ params }: { params: Promise<{ id:
             <h1 className="text-2xl font-bold text-gray-900">Create New Assignment</h1>
 
             <form onSubmit={handleSubmit} className="space-y-6 bg-white p-6 rounded-lg shadow">
+                <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">Assignment Type</label>
+                    <div className="grid grid-cols-3 gap-4">
+                        {[
+                            { id: 'pre-task', label: '1. 사전과제' },
+                            { id: 'participation', label: '2. 수업참여' },
+                            { id: 'homework', label: '3. 수업후 과제' }
+                        ].map((type) => (
+                            <label key={type.id} className={`
+                                flex items-center justify-center px-3 py-2 border rounded-md text-sm font-medium cursor-pointer
+                                ${formData.type === type.id
+                                    ? 'bg-indigo-600 text-white border-indigo-600'
+                                    : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'}
+                            `}>
+                                <input
+                                    type="radio"
+                                    name="type"
+                                    value={type.id}
+                                    className="sr-only"
+                                    checked={formData.type === type.id}
+                                    onChange={(e) => setFormData({ ...formData, type: e.target.value })}
+                                />
+                                {type.label}
+                            </label>
+                        ))}
+                    </div>
+                </div>
+
                 <div>
                     <label htmlFor="title" className="block text-sm font-medium text-gray-700">Assignment Title</label>
                     <input

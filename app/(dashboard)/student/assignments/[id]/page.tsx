@@ -54,24 +54,35 @@ export default function StudentAssignmentPage({ params }: { params: Promise<{ id
 
     const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         if (e.target.files) {
-            setFiles(Array.from(e.target.files))
+            const newFiles = Array.from(e.target.files)
+            setFiles(prev => [...prev, ...newFiles])
         }
+    }
+
+    const removeFile = (index: number) => {
+        setFiles(prev => prev.filter((_, i) => i !== index))
     }
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault()
+        if (files.length === 0 && !formData.content) {
+            alert('Please provide either files or text content.')
+            return
+        }
         setSubmitting(true)
 
         try {
             const { data: { user } } = await supabase.auth.getUser()
             if (!user) throw new Error('Not authenticated')
 
-            const uploadedUrls: string[] = []
+            const uploadedFiles: { name: string, path: string }[] = []
 
             // Upload files to Supabase Storage
             for (const file of files) {
                 const fileExt = file.name.split('.').pop()
-                const fileName = `${user.id}/${id}/${Math.random()}.${fileExt}`
+                const uniqueId = Math.random().toString(36).substring(2, 9)
+                const fileName = `${user.id}/${id}/${uniqueId}.${fileExt}`
+
                 const { error: uploadError, data } = await supabase.storage
                     .from('assignments')
                     .upload(fileName, file)
@@ -79,14 +90,17 @@ export default function StudentAssignmentPage({ params }: { params: Promise<{ id
                 if (uploadError) throw uploadError
 
                 if (data?.path) {
-                    uploadedUrls.push(data.path)
+                    uploadedFiles.push({
+                        name: file.name, // Original filename
+                        path: data.path
+                    })
                 }
             }
 
             const { error } = await supabase.from('submissions').insert({
                 assignment_id: id,
                 student_id: user.id,
-                file_url: JSON.stringify(uploadedUrls), // Store as JSON array
+                file_url: JSON.stringify(uploadedFiles), // Store as array of objects
                 content: formData.content,
                 status: 'submitted'
             })
@@ -97,7 +111,7 @@ export default function StudentAssignmentPage({ params }: { params: Promise<{ id
             window.location.reload()
         } catch (error: any) {
             console.error('Error submitting assignment:', error)
-            alert(`Failed to submit assignment: ${error.message}`)
+            alert(`Failed to submit: ${error.message}`)
         } finally {
             setSubmitting(false)
         }
@@ -154,18 +168,21 @@ export default function StudentAssignmentPage({ params }: { params: Promise<{ id
 
                     {submission.file_url && (
                         <div>
-                            <h3 className="text-sm font-medium text-gray-500 mb-2">Attachments</h3>
-                            <div className="space-y-2">
+                            <h3 className="text-sm font-medium text-gray-500 mb-3">Attachments</h3>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                 {(() => {
                                     try {
-                                        const files = JSON.parse(submission.file_url);
-                                        if (Array.isArray(files)) {
-                                            return files.map((file, idx) => (
-                                                <div key={idx} className="flex items-center">
-                                                    <FileText className="mr-2 h-4 w-4 text-indigo-500" />
-                                                    <span className="text-sm text-gray-700 break-all">{file}</span>
-                                                </div>
-                                            ))
+                                        const parsedFiles = JSON.parse(submission.file_url);
+                                        if (Array.isArray(parsedFiles)) {
+                                            return parsedFiles.map((fileObj: any, idx) => {
+                                                const fileName = typeof fileObj === 'string' ? fileObj.split('/').pop() : fileObj.name;
+                                                return (
+                                                    <div key={idx} className="flex items-center p-3 rounded-lg border border-indigo-50 bg-indigo-50/30 group">
+                                                        <FileText className="mr-3 h-5 w-5 text-indigo-500" />
+                                                        <span className="text-sm text-gray-700 truncate flex-1 font-medium">{fileName}</span>
+                                                    </div>
+                                                )
+                                            })
                                         }
                                         return <a href={submission.file_url} target="_blank" className="text-indigo-600 hover:underline">{submission.file_url}</a>
                                     } catch {
@@ -207,14 +224,28 @@ export default function StudentAssignmentPage({ params }: { params: Promise<{ id
                                 </div>
                             </div>
                             {files.length > 0 && (
-                                <ul className="mt-4 space-y-2">
-                                    {files.map((file, index) => (
-                                        <li key={index} className="flex items-center text-sm text-gray-600">
-                                            <FileText className="mr-2 h-4 w-4" />
-                                            {file.name}
-                                        </li>
-                                    ))}
-                                </ul>
+                                <div className="mt-4 space-y-2">
+                                    <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Selected Files</p>
+                                    <ul className="divide-y divide-gray-100 rounded-md border border-gray-200">
+                                        {files.map((file, index) => (
+                                            <li key={index} className="flex items-center justify-between py-2 pl-3 pr-4 text-sm">
+                                                <div className="flex w-0 flex-1 items-center">
+                                                    <FileText className="h-5 w-5 flex-shrink-0 text-gray-400" aria-hidden="true" />
+                                                    <span className="ml-2 w-0 flex-1 truncate">{file.name}</span>
+                                                </div>
+                                                <div className="ml-4 flex-shrink-0">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => removeFile(index)}
+                                                        className="font-medium text-red-600 hover:text-red-500"
+                                                    >
+                                                        Remove
+                                                    </button>
+                                                </div>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </div>
                             )}
                         </div>
 

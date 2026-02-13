@@ -43,29 +43,60 @@ export default function GradeSubmissionPage({ params }: { params: Promise<{ id: 
         fetchSubmission()
     }, [id])
 
+    const getGrade = (score: number) => {
+        if (score >= 97) return 'A'
+        if (score >= 94) return 'A-'
+        if (score >= 91) return 'B+'
+        if (score >= 88) return 'B'
+        if (score >= 85) return 'B-'
+        if (score >= 80) return 'C+'
+        if (score >= 70) return 'C'
+        return 'F'
+    }
+
     const handleGrade = async (e: React.FormEvent) => {
         e.preventDefault()
+        const score = parseFloat(gradeData.score)
+
+        if (isNaN(score)) {
+            alert('Please enter a valid numeric score.')
+            return
+        }
+
+        if (!submission?.assignment_id) {
+            alert('Error: Assignment ID not found.')
+            return
+        }
+
+        const grade = getGrade(score)
+        // Combine category feedback with the grade for the "총평" (Total Feedback)
+        const totalFeedback = `[총평] 등급: ${grade}\n${gradeData.feedback}`
+
         setLoading(true)
 
         try {
+            console.log('Sending update to Supabase...')
             const { error } = await supabase
                 .from('submissions')
                 .update({
-                    score: parseFloat(gradeData.score),
-                    feedback: gradeData.feedback,
+                    score: score,
+                    feedback: totalFeedback,
                     status: 'graded',
                     graded_at: new Date().toISOString(),
                 })
                 .eq('id', id)
 
-            if (error) throw error
+            if (error) {
+                console.error('Supabase update error:', error)
+                throw error
+            }
 
-            router.push(`/professor/assignments/${submission?.assignment_id}`)
-            router.refresh()
-        } catch (error) {
+            console.log('Update successful, redirecting...')
+            // Use window.location for a hard refresh to ensure the hang doesn't happen in Next.js router
+            window.location.href = `/professor/assignments/${submission.assignment_id}`
+        } catch (error: any) {
             console.error('Error grading submission:', error)
-            alert('Failed to submit grade')
-        } finally {
+            alert(`Failed to submit grade: ${error.message || 'Unknown error'}`)
             setLoading(false)
         }
     }

@@ -47,6 +47,7 @@ create table assignments (
   id uuid default uuid_generate_v4() primary key,
   course_id uuid references courses(id) on delete cascade not null,
   title text not null,
+  type text default 'homework', -- 'pre-task', 'participation', 'homework'
   description text,
   due_date timestamp with time zone,
   created_at timestamp with time zone default timezone('utc'::text, now()) not null

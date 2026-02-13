@@ -31,25 +31,31 @@ export default function AttachmentList({
                 paths = [fileUrl]
             }
 
-            const resolvedFiles = await Promise.all(paths.map(async (path) => {
+            const resolvedFiles = await Promise.all(paths.map(async (pathOrObj: any) => {
+                const path = typeof pathOrObj === 'string' ? pathOrObj : pathOrObj.path;
+                const originalName = typeof pathOrObj === 'string' ? null : pathOrObj.name;
+
                 // Check if it's already a full URL (legacy or external link)
                 if (path.startsWith('http')) {
-                    return { name: 'External Link', url: path }
+                    return { name: originalName || 'External Link', url: path }
                 }
 
-                // Otherwise it is a storage path, get signed URL
+                // Use original name if available, otherwise extract from path
+                const downloadName = originalName || path.split('/').pop() || 'File'
+
+                // Otherwise it is a storage path, get signed URL with download filename
                 const { data, error } = await supabase.storage
                     .from('assignments')
-                    .createSignedUrl(path, 3600) // 1 hour expiry
+                    .createSignedUrl(path, 3600, {
+                        download: downloadName // This ensures the file downloads with the original name
+                    })
 
                 if (error || !data) {
                     console.error('Error signing URL:', error)
                     return { name: 'Error loading file', url: '#' }
                 }
 
-                // Extract filename from path
-                const name = path.split('/').pop() || 'File'
-                return { name: name, url: data.signedUrl }
+                return { name: downloadName, url: data.signedUrl }
             }))
 
             setFiles(resolvedFiles)
